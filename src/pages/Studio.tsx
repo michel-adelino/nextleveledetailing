@@ -1,11 +1,18 @@
 import { useState } from 'react'
 import { usePage } from '../components/Meta'
 import { useStore } from '../state/store'
+import { CitiesPanel } from './studio/CitiesPanel'
+import { CustomersPanel } from './studio/CustomersPanel'
+import { JobsPanel } from './studio/JobsPanel'
+import { ReportsPanel } from './studio/ReportsPanel'
+import { ReviewPanel } from './studio/ReviewPanel'
+import { RigsPanel } from './studio/RigsPanel'
+import { SchedulePanel } from './studio/SchedulePanel'
 import { VEHICLES } from '../types'
 import type { Catalog, CatalogItem, Coupon } from '../types'
 
 export function Studio() {
-  const { catalog, updateCatalog, resetCatalog } = useStore()
+  const { catalog, patchCatalog, resetDemoData, scheduling, setScheduling, rigs, setRigs } = useStore()
   const [draft, setDraft] = useState<Catalog>(catalog)
   const [note, setNote] = useState('')
   usePage('Owner studio', 'Edit the menu, prices, coupons, and media without touching code.')
@@ -20,22 +27,42 @@ export function Studio() {
     }))
 
   function save() {
-    const next: Catalog = {
-      ...draft,
-      packages: draft.packages.map(cleanItem),
-      singles: draft.singles.map(cleanItem),
-      coupons: draft.coupons.map((coupon) => ({
-        ...coupon,
-        code: coupon.code.trim().toUpperCase(),
-        label: coupon.label.trim(),
-      })),
-      faqs: draft.faqs.map((faq) => ({ q: faq.q.trim(), a: faq.a.trim() })).filter((faq) => faq.q && faq.a),
-      reviews: draft.reviews
-        .map((review) => ({ ...review, name: review.name.trim(), area: review.area.trim(), text: review.text.trim() }))
-        .filter((review) => review.text),
-    }
-    updateCatalog(next)
-    setDraft(next)
+    const packages = draft.packages.map(cleanItem)
+    const singles = draft.singles.map(cleanItem)
+    const coupons = draft.coupons.map((coupon) => ({
+      ...coupon,
+      code: coupon.code.trim().toUpperCase(),
+      label: coupon.label.trim(),
+    }))
+    const faqs = draft.faqs.map((faq) => ({ q: faq.q.trim(), a: faq.a.trim() })).filter((faq) => faq.q && faq.a)
+    const reviews = draft.reviews
+      .map((review) => ({ ...review, name: review.name.trim(), area: review.area.trim(), text: review.text.trim() }))
+      .filter((review) => review.text)
+    patchCatalog((current) => ({
+      ...current,
+      settings: {
+        ...current.settings,
+        phone: draft.settings.phone,
+        phoneDisplay: draft.settings.phoneDisplay,
+        email: draft.settings.email,
+        heroVideo: draft.settings.heroVideo,
+        polishVideo: draft.settings.polishVideo,
+        afterVideo: draft.settings.afterVideo,
+        clubMonthly: draft.settings.clubMonthly,
+        clubHeadline: draft.settings.clubHeadline,
+        clubBody: draft.settings.clubBody,
+        referralCode: draft.settings.referralCode,
+        referralOff: draft.settings.referralOff,
+      },
+      packages,
+      singles,
+      coupons,
+      faqs,
+      reviews,
+      socials: draft.socials,
+      areas: current.areas,
+    }))
+    setDraft((current) => ({ ...current, packages, singles, coupons, faqs, reviews }))
     setNote('Saved in this browser. The public pages use it now.')
   }
 
@@ -294,6 +321,14 @@ ffmpeg -i clip.mov -vf scale=1280:-2 -c:v libvpx-vp9 -b:v 1400k -an preview.webm
         ))}
       </section>
 
+      <RigsPanel rigs={rigs} onChange={setRigs} />
+      <SchedulePanel scheduling={scheduling} onChange={setScheduling} />
+      <CitiesPanel areas={catalog.areas} onChange={(areas) => patchCatalog((current) => ({ ...current, areas }))} />
+      <JobsPanel />
+      <ReviewPanel />
+      <CustomersPanel />
+      <ReportsPanel />
+
       {note && <p className="fine">{note}</p>}
       <div className="savebar">
         <button type="button" className="btn btn-gold" onClick={save}>
@@ -303,11 +338,12 @@ ffmpeg -i clip.mov -vf scale=1280:-2 -c:v libvpx-vp9 -b:v 1400k -an preview.webm
           type="button"
           className="btn btn-line"
           onClick={() => {
-            setDraft(resetCatalog())
-            setNote('Launch menu restored.')
+            const fresh = resetDemoData()
+            setDraft(fresh.catalog)
+            setNote('Demo data restored.')
           }}
         >
-          Reset launch menu
+          Reset demo data
         </button>
       </div>
     </div>
@@ -324,6 +360,8 @@ function cleanItem(item: CatalogItem): CatalogItem {
     caution: item.caution?.trim() || undefined,
     poster: item.poster.trim(),
     videoUrl: item.videoUrl.trim(),
+    durationMin: item.runtimeMinutes.coupe,
+    active: item.active !== false,
   }
 }
 
@@ -357,7 +395,7 @@ function ItemFields({ item, onChange }: { item: CatalogItem; onChange: (patch: P
       <div className="coupon-row">
         {VEHICLES.map((vehicle) => (
           <label className="field" key={vehicle.id}>
-            <span>{vehicle.label}</span>
+            <span>{vehicle.label} price</span>
             <input
               className="money"
               type="number"
@@ -370,15 +408,24 @@ function ItemFields({ item, onChange }: { item: CatalogItem; onChange: (patch: P
           </label>
         ))}
       </div>
-      <label className="field">
-        <span>Minutes</span>
-        <input
-          type="number"
-          min={15}
-          value={item.durationMin}
-          onChange={(event) => onChange({ durationMin: Number(event.target.value) })}
-        />
-      </label>
+      <div className="coupon-row">
+        {VEHICLES.map((vehicle) => (
+          <label className="field" key={`${vehicle.id}-runtime`}>
+            <span>{vehicle.label} minutes</span>
+            <input
+              className="nums"
+              type="number"
+              min={15}
+              value={item.runtimeMinutes[vehicle.id]}
+              onChange={(event) =>
+                onChange({
+                  runtimeMinutes: { ...item.runtimeMinutes, [vehicle.id]: Number(event.target.value) },
+                })
+              }
+            />
+          </label>
+        ))}
+      </div>
       <label className="field">
         <span>Installments (blank for none)</span>
         <input
@@ -401,10 +448,10 @@ function ItemFields({ item, onChange }: { item: CatalogItem; onChange: (patch: P
       <label className="check">
         <input
           type="checkbox"
-          checked={Boolean(item.blocksEvening)}
-          onChange={(event) => onChange({ blocksEvening: event.target.checked })}
+          checked={item.active !== false}
+          onChange={(event) => onChange({ active: event.target.checked })}
         />
-        <span>Block the 5:00 PM window</span>
+        <span>Active on the public menu and in booking</span>
       </label>
     </fieldset>
   )

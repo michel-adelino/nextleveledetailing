@@ -1,6 +1,5 @@
-import type { Booking, Cart, Catalog, ClubState, Hold, VehicleSize } from '../types'
+import type { Cart, Catalog, ClubState, Hold, VehicleSize } from '../types'
 import { SEED } from '../data/seed'
-import { tomorrowKey } from './slots'
 
 export const KEYS = {
   catalog: 'nle-catalog',
@@ -18,6 +17,9 @@ export const EMPTY_CART: Cart = {
   couponCode: '',
   referralCode: '',
   slotId: null,
+  rigId: null,
+  citySlug: '',
+  utmSource: '',
 }
 
 export function readJson<T>(key: string, fallback: T): T {
@@ -31,7 +33,11 @@ export function readJson<T>(key: string, fallback: T): T {
 }
 
 export function writeJson(key: string, value: unknown): void {
-  localStorage.setItem(key, JSON.stringify(value))
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    /* demo storage can be full or blocked; the in-memory store still works */
+  }
 }
 
 function isCatalog(value: unknown): value is Catalog {
@@ -56,11 +62,15 @@ export function freshCatalog(): Catalog {
 }
 
 export function sessionId(): string {
-  const existing = sessionStorage.getItem(KEYS.session)
-  if (existing) return existing
-  const id = crypto.randomUUID()
-  sessionStorage.setItem(KEYS.session, id)
-  return id
+  try {
+    const existing = sessionStorage.getItem(KEYS.session)
+    if (existing) return existing
+    const id = crypto.randomUUID()
+    sessionStorage.setItem(KEYS.session, id)
+    return id
+  } catch {
+    return 'demo-session'
+  }
 }
 
 function isVehicle(value: unknown): value is VehicleSize {
@@ -78,47 +88,15 @@ export function loadCart(): Cart {
     couponCode: typeof saved.couponCode === 'string' ? saved.couponCode : '',
     referralCode: typeof saved.referralCode === 'string' ? saved.referralCode : '',
     slotId: typeof saved.slotId === 'string' ? saved.slotId : null,
+    rigId: typeof saved.rigId === 'string' ? saved.rigId : null,
+    citySlug: typeof saved.citySlug === 'string' ? saved.citySlug : '',
+    utmSource: typeof saved.utmSource === 'string' ? saved.utmSource : '',
   }
 }
 
-export function internalBooking(now = Date.now()): Booking {
-  return {
-    id: 'internal-buffer',
-    internal: true,
-    createdAt: new Date(now).toISOString(),
-    name: 'Reserved',
-    phone: '',
-    email: '',
-    address: '',
-    city: '',
-    vehicle: 'coupe',
-    vehicleNote: '',
-    packageId: 'silver',
-    packageTitle: 'Silver',
-    singles: [],
-    couponCode: '',
-    referralCode: '',
-    discountLabel: '',
-    lines: [],
-    subtotal: 0,
-    discount: 0,
-    total: 0,
-    payMethod: 'card',
-    slotId: `${tomorrowKey(now)}|08:00`,
-    durationMin: 90,
-    blocksEvening: false,
-  }
-}
-
-export function loadBookings(now = Date.now()): Booking[] {
-  const saved = readJson<Booking[] | null>(KEYS.bookings, null)
-  const list = Array.isArray(saved) && saved.length ? saved : [internalBooking(now)]
-  return list.map((booking) => {
-    if (!booking.internal) return booking
-    const stamp = new Date(`${booking.slotId.replace('|', 'T')}:00`).getTime()
-    if (!Number.isFinite(stamp) || stamp <= now) return { ...booking, slotId: `${tomorrowKey(now)}|08:00` }
-    return booking
-  })
+export function loadLegacyBookings(): unknown[] {
+  const saved = readJson<unknown>(KEYS.bookings, null)
+  return Array.isArray(saved) ? saved : []
 }
 
 export function loadHolds(now = Date.now()): Hold[] {

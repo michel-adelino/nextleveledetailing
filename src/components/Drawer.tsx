@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { formatDuration, formatMoney, installmentAmounts } from '../lib/format'
+import { FourPay } from './FourPay'
+import { formatHm, formatMoney } from '../lib/format'
 import { useStore } from '../state/store'
 import type { CatalogItem } from '../types'
 
@@ -28,7 +29,7 @@ export function Drawer({ item, onClose }: { item: CatalogItem | null; onClose: (
 
   const selected = item.kind === 'package' ? cart.packageId === item.id : cart.singleIds.includes(item.id)
   const price = item.prices[cart.vehicle]
-  const parts = item.installments ? installmentAmounts(price, item.installments) : []
+  const minutes = item.runtimeMinutes?.[cart.vehicle] ?? item.durationMin
 
   return (
     <div className="overlay" role="presentation" onClick={onClose}>
@@ -55,12 +56,8 @@ export function Drawer({ item, onClose }: { item: CatalogItem | null; onClose: (
           <p className="kicker">{item.kind === 'package' ? 'Package' : 'Single service'}</p>
           <h2 id="sheet-title">{item.title}</h2>
           <p className="money price-lg">{formatMoney(price)}</p>
-          {parts.length > 0 && (
-            <p className="inst">
-              or {parts.length} × <span className="money">{formatMoney(parts[0])}</span>, no fee added
-            </p>
-          )}
-          <p className="fine">{formatDuration(item.durationMin)} on site</p>
+          <FourPay total={price} />
+          <p className="fine nums">{formatHm(minutes)} on site</p>
           <p>{item.description}</p>
           {item.caution && <p className="caution">{item.caution}</p>}
           <ul className="checklist">

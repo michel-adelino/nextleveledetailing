@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
 import { usePage } from '../components/Meta'
-import { formatDuration, formatMoney, installmentAmounts } from '../lib/format'
+import { FourPay } from '../components/FourPay'
+import { formatHm, formatMoney } from '../lib/format'
 import { findItem } from '../lib/pricing'
 import { useStore } from '../state/store'
 import { VEHICLES } from '../types'
@@ -24,7 +25,8 @@ export function ServicePage() {
 
   const selected = item.kind === 'package' ? cart.packageId === item.id : cart.singleIds.includes(item.id)
   const price = item.prices[cart.vehicle]
-  const parts = item.installments ? installmentAmounts(price, item.installments) : []
+  const minutes = item.runtimeMinutes?.[cart.vehicle] ?? item.durationMin
+  const cities = catalog.areas.filter((area) => area.active !== false)
 
   return (
     <article className="wrap page-pad service-page">
@@ -41,12 +43,8 @@ export function ServicePage() {
       <h1>{item.title}</h1>
       <p className="lede">{item.short}</p>
       <p className="money price-lg">{formatMoney(price)}</p>
-      {parts.length > 0 && (
-        <p className="inst">
-          or {parts.length} × <span className="money">{formatMoney(parts[0])}</span>
-        </p>
-      )}
-      <p className="fine">{formatDuration(item.durationMin)} · prices follow the vehicle selected on the menu</p>
+      <FourPay total={price} />
+      <p className="fine nums">{formatHm(minutes)} · prices follow the vehicle selected on the menu</p>
       <ul className="price-table">
         {VEHICLES.map((vehicle) => (
           <li key={vehicle.id}>
@@ -63,6 +61,14 @@ export function ServicePage() {
         ))}
       </ul>
       <p className="fine">We never work on the roof (“sky”) of a car.</p>
+      <h2 className="subhead">Cities we come to</h2>
+      <ul className="area-row">
+        {cities.map((area) => (
+          <li key={area.slug}>
+            <Link to={`/areas/${area.slug}`}>{area.name}</Link>
+          </li>
+        ))}
+      </ul>
       <div className="hero-actions">
         <button
           type="button"

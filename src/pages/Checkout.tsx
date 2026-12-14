@@ -1,26 +1,49 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { FourPay } from '../components/FourPay'
 import { usePage } from '../components/Meta'
-import { formatMoney, installmentAmounts, payLabel, telHref } from '../lib/format'
+import { formatMoney, payLabel, telHref } from '../lib/format'
 import { formatSlot } from '../lib/slots'
 import { useStore } from '../state/store'
 import type { PayMethod } from '../types'
 import { HoldClock } from './HoldClock'
 
-const METHODS: PayMethod[] = ['card', 'apple', 'google', 'installments']
+const METHODS: PayMethod[] = ['card', 'apple', 'google', 'affirm', 'afterpay', 'klarna', 'zip']
+const BNPL: PayMethod[] = ['affirm', 'afterpay', 'klarna', 'zip']
 
 export function Checkout() {
-  const { catalog, cart, quote, holds, sessionId, placeBooking, setVehicle } = useStore()
+  const {
+    catalog,
+    cart,
+    quote,
+    bookings,
+    sessionId,
+    ensureHold,
+    releaseHold,
+    fastForwardHold,
+    openBnpl,
+    endBnpl,
+    approvePayment,
+    placeBooking,
+    setVehicle,
+  } = useStore()
   const navigate = useNavigate()
   const lock = useRef(false)
+  const started = useRef(false)
+  const heldOnce = useRef(false)
+  const settled = useRef(false)
+  const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
+  const [lender, setLender] = useState(false)
+  const [late, setLate] = useState(false)
+  const preset = catalog.areas.find((area) => area.slug === cart.citySlug)?.name ?? ''
   const [form, setForm] = useState({
     name: '',
     phone: '',
     email: '',
     address: '',
-    city: '',
+    city: preset,
     vehicleNote: '',
     payMethod: 'card' as PayMethod,
     waiverWalk: false,
@@ -29,27 +52,99 @@ export function Checkout() {
   })
   usePage('Checkout', 'Pay the visit in full. No card fee is added.')
 
-  const ownHold = holds.find((hold) => hold.slotId === cart.slotId && hold.sessionId === sessionId)
-  const parts = installmentAmounts(quote.total, 4)
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    const message = ensureHold()
+    if (message) setError(message)
+    setReady(true)
+  }, [ensureHold])
+
+  const ownHold = bookings.find(
+    (booking) =>
+      booking.sessionId === sessionId &&
+      booking.slotId === cart.slotId &&
+      (booking.status === 'hold' || booking.status === 'payment_pending') &&
+      (booking.expiresAt ?? 0) > Date.now(),
+  )
+
+  if (ownHold) heldOnce.current = true
+
+  useEffect(() => {
+    if (!ready || !heldOnce.current || ownHold || settled.current) return
+    navigate('/book?expired=1')
+  }, [ready, ownHold, navigate])
+
+  function expire() {
+    if (lock.current) return
+    lock.current = true
+    releaseHold()
+    navigate('/book?expired=1')
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault()
     if (lock.current) return
+    if (BNPL.includes(form.payMethod)) {
+      const message = openBnpl(form)
+      if (message) {
+        setError(message)
+        return
+      }
+      setError('')
+      setLender(true)
+      return
+    }
     lock.current = true
+    settled.current = true
     const result = placeBooking(form)
     if (!result.ok) {
       lock.current = false
+      settled.current = false
       setError(result.error)
       return
     }
     navigate(`/confirmation/${result.id}`)
   }
 
+  function finishLender(kind: 'approve' | 'stop') {
+    if (kind === 'stop') {
+      const message = endBnpl()
+      setLender(false)
+      if (message) {
+        navigate('/book?taken=1')
+        return
+      }
+      setError('That pay-over-time request was closed. You can choose another method.')
+      return
+    }
+    if (lock.current) return
+    lock.current = true
+    settled.current = true
+    const result = approvePayment(form, late)
+    if (!result.ok) {
+      lock.current = false
+      settled.current = false
+      setLender(false)
+      setError(result.error)
+      return
+    }
+    navigate(`/confirmation/${result.id}`)
+  }
+
+  if (!ready) {
+    return (
+      <div className="wrap page-pad narrow">
+        <h1>Holding that time.</h1>
+      </div>
+    )
+  }
+
   if (quote.count === 0 || !cart.slotId || !ownHold) {
     return (
       <div className="wrap page-pad narrow">
         <h1>The hold is not active.</h1>
-        <p>Choose a service and an open window. The window stays yours for 10 minutes.</p>
+        <p>{error || 'Choose a service and an open start time. The time stays yours for 10 minutes.'}</p>
         <Link className="btn btn-gold" to="/book">
           Return to booking
         </Link>
@@ -62,7 +157,7 @@ export function Checkout() {
       <p className="kicker">Checkout</p>
       <h1>Due in full today.</h1>
       <p>
-        {formatSlot(cart.slotId)} · <HoldClock expiresAt={ownHold.expiresAt} />
+        {formatSlot(cart.slotId)} · <HoldClock expiresAt={ownHold.expiresAt ?? 0} onExpire={expire} />
       </p>
       <ul className="receipt">
         {quote.lines.map((line) => (
@@ -82,7 +177,8 @@ export function Checkout() {
           <span className="money">{formatMoney(quote.total)}</span>
         </li>
       </ul>
-      <p className="fine">100% is due upfront. No card fee and no convenience fee is added.</p>
+      <FourPay total={quote.total} />
+      <p className="fine">100% of the menu price is due upfront. No card fee and no convenience fee is added.</p>
       <form onSubmit={submit}>
         <label className="field">
           <span>Name</span>
@@ -124,17 +220,15 @@ export function Checkout() {
         </label>
         <label className="field">
           <span>City</span>
-          <select
-            required
-            value={form.city}
-            onChange={(event) => setForm({ ...form, city: event.target.value })}
-          >
+          <select required value={form.city} onChange={(event) => setForm({ ...form, city: event.target.value })}>
             <option value="">Select a city</option>
-            {catalog.areas.map((area) => (
-              <option key={area.slug} value={area.name}>
-                {area.name}
-              </option>
-            ))}
+            {catalog.areas
+              .filter((area) => area.active !== false)
+              .map((area) => (
+                <option key={area.slug} value={area.name}>
+                  {area.name}
+                </option>
+              ))}
             <option value="extended">Outside the corridor</option>
           </select>
         </label>
@@ -161,6 +255,7 @@ export function Checkout() {
         </label>
         <fieldset className="choices">
           <legend>Payment</legend>
+          <p className="fine">Demo: simulated</p>
           {METHODS.map((method) => (
             <label key={method} className="choice">
               <input
@@ -173,16 +268,6 @@ export function Checkout() {
             </label>
           ))}
         </fieldset>
-        {form.payMethod === 'installments' && (
-          <ul className="receipt">
-            {parts.map((amount, index) => (
-              <li key={index}>
-                <span>{index === 0 ? 'Today' : `Installment ${index + 1}`}</span>
-                <span className="money">{formatMoney(amount)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
         <p className="fine">
           This demo does not collect or store a card number, and nothing is charged. A live checkout would take the
           full amount through Stripe.
@@ -216,9 +301,43 @@ export function Checkout() {
         </label>
         {error && <p className="caution">{error}</p>}
         <button type="submit" className="btn btn-gold" disabled={form.city === 'extended'}>
-          Place booking · <span className="money">{formatMoney(quote.total)}</span>
+          {BNPL.includes(form.payMethod) ? `Continue with ${payLabel(form.payMethod)}` : 'Place booking'} ·{' '}
+          <span className="money">{formatMoney(quote.total)}</span>
+        </button>
+        <button type="button" className="text-btn" onClick={fastForwardHold}>
+          Demo: simulated · fast-forward hold
         </button>
       </form>
+      {lender && (
+        <div className="overlay center">
+          <div className="sheet lender" role="dialog" aria-modal="true" aria-labelledby="lender-title">
+            <div className="sheet-body">
+              <p className="kicker">Demo: simulated</p>
+              <h2 id="lender-title">Demo: simulated {payLabel(form.payMethod)}</h2>
+              <FourPay total={quote.total} />
+              <p>
+                Menu total <span className="money">{formatMoney(quote.total)}</span>. No surcharge is added.
+              </p>
+              <p className="fine">
+                <HoldClock expiresAt={ownHold.expiresAt ?? 0} onExpire={expire} />
+              </p>
+              <label className="check">
+                <input type="checkbox" checked={late} onChange={(event) => setLate(event.target.checked)} />
+                <span>Simulate late approval after the time was taken</span>
+              </label>
+              <button type="button" className="btn btn-gold" onClick={() => finishLender('approve')}>
+                Approve
+              </button>
+              <button type="button" className="btn btn-line" onClick={() => finishLender('stop')}>
+                Decline
+              </button>
+              <button type="button" className="text-btn" onClick={() => finishLender('stop')}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

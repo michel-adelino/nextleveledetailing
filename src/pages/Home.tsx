@@ -5,8 +5,9 @@ import { Concierge } from '../components/Concierge'
 import { Drawer } from '../components/Drawer'
 import { JsonLd, usePage } from '../components/Meta'
 import { DiamondNudge } from '../components/Nudge'
-import { formatDuration, formatMoney, installmentAmounts, telHref, waHref } from '../lib/format'
-import { findItem } from '../lib/pricing'
+import { FourPay } from '../components/FourPay'
+import { formatHm, formatMoney, telHref, waHref } from '../lib/format'
+import { findItem, isLive } from '../lib/pricing'
 import { businessLd, faqLd } from '../lib/schema'
 import { useStore } from '../state/store'
 import { VEHICLES } from '../types'
@@ -78,7 +79,9 @@ export function Home() {
         <div className="wrap stage-copy">
           <div className="section-head">
             <p className="kicker">Service menu</p>
-            <h2>Four packages. Six single services.</h2>
+            <h2>
+              {catalog.packages.filter(isLive).length} packages. {catalog.singles.filter(isLive).length} single services.
+            </h2>
             <p>Open any item for the clip and the full checklist before you pay.</p>
           </div>
           <div className="vehicle-chips" role="group" aria-label="Vehicle size">
@@ -95,7 +98,7 @@ export function Home() {
             ))}
           </div>
           <div className="card-grid packages">
-            {catalog.packages.map((item) => (
+            {catalog.packages.filter(isLive).map((item) => (
               <ServiceCard
                 key={item.id}
                 item={item}
@@ -108,7 +111,7 @@ export function Home() {
           </div>
           <h3 className="subhead">Single services</h3>
           <div className="card-grid singles">
-            {catalog.singles.map((item) => (
+            {catalog.singles.filter(isLive).map((item) => (
               <ServiceCard
                 key={item.id}
                 item={item}
@@ -164,7 +167,7 @@ export function Home() {
             ))}
           </ul>
           <ul className="area-row">
-            {catalog.areas.map((area) => (
+            {catalog.areas.filter(isLive).map((area) => (
               <li key={area.slug}>
                 <Link to={`/areas/${area.slug}`}>{area.name}</Link>
               </li>
@@ -195,7 +198,7 @@ function ServiceCard({
   onToggle: () => void
 }) {
   const price = item.prices[vehicle]
-  const parts = item.installments ? installmentAmounts(price, item.installments) : []
+  const minutes = item.runtimeMinutes?.[vehicle] ?? item.durationMin
   return (
     <article className={selected ? 'card is-on' : 'card'}>
       <button type="button" className="card-hit" onClick={onOpen} aria-label={`${item.title} details`}>
@@ -205,12 +208,8 @@ function ServiceCard({
         <h3>{item.title}</h3>
         <p className="clamp">{item.short}</p>
         <p className="money">{formatMoney(price)}</p>
-        {parts.length > 0 && (
-          <p className="inst">
-            {parts.length} × <span className="money">{formatMoney(parts[0])}</span>
-          </p>
-        )}
-        <p className="fine">{formatDuration(item.durationMin)}</p>
+        <FourPay total={price} />
+        <p className="fine nums">{formatHm(minutes)}</p>
         <div className="card-actions">
           <button type="button" className="btn btn-line btn-sm" onClick={onOpen}>
             Details

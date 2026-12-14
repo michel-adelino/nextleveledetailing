@@ -113,12 +113,12 @@ export function Layout() {
           <div>
             <p className="kicker">Services</p>
             <ul className="link-list">
-              {catalog.packages.map((item) => (
+              {catalog.packages.filter((item) => item.active !== false).map((item) => (
                 <li key={item.id}>
                   <Link to={`/services/${item.slug}`}>{item.title}</Link>
                 </li>
               ))}
-              {catalog.singles.map((item) => (
+              {catalog.singles.filter((item) => item.active !== false).map((item) => (
                 <li key={item.id}>
                   <Link to={`/services/${item.slug}`}>{item.title}</Link>
                 </li>
@@ -128,7 +128,7 @@ export function Layout() {
           <div>
             <p className="kicker">Corridor</p>
             <ul className="link-list">
-              {catalog.areas.map((area) => (
+              {catalog.areas.filter((area) => area.active !== false).map((area) => (
                 <li key={area.slug}>
                   <Link to={`/areas/${area.slug}`}>{area.name}</Link>
                 </li>
@@ -138,6 +138,7 @@ export function Layout() {
         </div>
         <div className="wrap footer-end">
           <Link to="/studio">Owner studio</Link>
+          <Link to="/sitemap">Sitemap</Link>
           <span>Insured & bonded · LA & Santa Monica licensed</span>
         </div>
       </footer>

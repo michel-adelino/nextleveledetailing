@@ -10,13 +10,17 @@ export function findItem(catalog: Catalog, id: string | null | undefined): Catal
   return allItems(catalog).find((item) => item.id === id || item.slug === id)
 }
 
+export function isLive(item: { active?: boolean }): boolean {
+  return item.active !== false
+}
+
 export function cartItems(catalog: Catalog, cart: Cart): CatalogItem[] {
   const items: CatalogItem[] = []
   const pack = catalog.packages.find((item) => item.id === cart.packageId)
-  if (pack) items.push(pack)
+  if (pack && isLive(pack)) items.push(pack)
   for (const id of cart.singleIds) {
     const single = catalog.singles.find((item) => item.id === id)
-    if (single) items.push(single)
+    if (single && isLive(single)) items.push(single)
   }
   return items
 }
@@ -64,8 +68,7 @@ export function computeQuote(catalog: Catalog, cart: Cart): Quote {
     discountLabel,
     couponMessage,
     count: lines.length,
-    blocksEvening: items.some((item) => item.blocksEvening),
-    minutes: items.reduce((sum, item) => sum + item.durationMin, 0) || 90,
+    minutes: items.reduce((sum, item) => sum + (item.runtimeMinutes?.[cart.vehicle] ?? item.durationMin), 0),
   }
 }
 

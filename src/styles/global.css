@@ -48,7 +48,7 @@ h1, h2, .wordmark, .brand {
   letter-spacing: -0.04em;
 }
 
-.money { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
+.money, .nums { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
 
 .sr {
   position: absolute;
@@ -450,6 +450,15 @@ body.kb .bookbar, body[data-overlay] .bookbar { transform: translateY(110%); }
   align-items: flex-end;
 }
 
+.overlay.center { align-items: center; justify-content: center; padding: 16px; }
+
+.sheet.lender {
+  width: min(440px, 100%);
+  margin: 0;
+  border: 1px solid var(--gold);
+  min-height: 320px;
+}
+
 .sheet {
   width: min(560px, 100%);
   max-height: min(92svh, 920px);
@@ -522,9 +531,20 @@ textarea { min-height: 110px; resize: vertical; }
   border-bottom: 1px solid var(--line);
 }
 
-.windows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.day-scroller {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
 
-.slot { display: grid; justify-items: center; align-content: center; color: var(--white); }
+.day-scroller .chip { flex: 0 0 auto; min-width: 92px; min-height: 64px; }
+
+.slot-board { display: grid; gap: 12px; }
+
+.windows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-height: 160px; align-content: start; }
+
+.slot { display: grid; justify-items: center; align-content: center; color: var(--white); min-height: 48px; }
 
 .slot small { font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 
@@ -575,6 +595,16 @@ form { display: grid; gap: 16px; }
   background: rgba(11, 11, 13, 0.94);
   padding: 10px 0;
 }
+
+.hours-row { display: grid; gap: 8px; }
+
+.report { width: 100%; border-collapse: collapse; }
+
+.report th, .report td { text-align: left; padding: 8px 8px 8px 0; vertical-align: top; border-bottom: 1px solid var(--line); }
+
+.bar-track { display: block; height: 8px; margin-top: 6px; background: rgba(255, 255, 255, 0.12); }
+
+.bar-fill { display: block; height: 8px; background: var(--gold); }
 
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 

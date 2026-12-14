@@ -66,7 +66,7 @@ export function conciergeReply(
 
   if (has('fee', 'surcharge', 'apple pay', 'google pay', 'installment', 'upfront', 'stripe')) {
     return {
-      text: 'The visit is paid 100% upfront by card, Apple Pay, Google Pay, or 4 installments. No card fee and no convenience fee is added.',
+      text: 'The visit is paid 100% upfront by card, Apple Pay, Google Pay, or 4 interest-free payments. No card fee and no convenience fee is added.',
       book: true,
     }
   }
@@ -106,7 +106,7 @@ export function conciergeReply(
 
   if (has('8:00', '1:00', '5:00', 'window', 'what time', 'slot', 'available', 'book')) {
     return {
-      text: 'Daily windows are 8:00 AM, 1:00 PM, and 5:00 PM. A travel buffer holds the next window after each job. Multi-stage paint correction cannot start at 5:00 PM.',
+      text: 'Start times are offered through the day on a 30-minute grid. A travel buffer sits after each job, and a long correction has to finish by the evening cutoff.',
       book: true,
     }
   }

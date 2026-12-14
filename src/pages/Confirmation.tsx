@@ -1,22 +1,58 @@
 import { Link, useParams } from 'react-router-dom'
 import { usePage } from '../components/Meta'
 import { downloadIcs } from '../lib/ics'
-import { formatMoney, payLabel, vehicleLabel } from '../lib/format'
+import { formatClockTime, formatMoney, payLabel, vehicleLabel } from '../lib/format'
+import { cartItems } from '../lib/pricing'
+import { listUpcoming } from '../lib/scheduling'
 import { formatSlot } from '../lib/slots'
 import { useStore } from '../state/store'
 
 export function Confirmation() {
   const { id } = useParams()
-  const { bookings, catalog, markKeysReturned } = useStore()
-  const booking = bookings.find((item) => item.id === id && !item.internal)
-  usePage('Booking confirmed', 'Your window is reserved.')
+  const { bookings, catalog, cart, rigs, scheduling, sessionId } = useStore()
+  const booking = bookings.find((item) => item.id === id && item.status !== 'hold' && item.status !== 'payment_pending')
+  usePage(
+    booking?.status === 'refunded' ? 'Refund issued' : 'Booking confirmed',
+    booking?.status === 'refunded' ? 'The time was no longer open, so the visit was refunded.' : 'Your start time is reserved.',
+  )
 
   if (!booking) {
     return (
       <div className="wrap page-pad narrow">
         <h1>That booking is not in this browser.</h1>
         <Link to="/book" className="btn btn-gold">
-          Book a window
+          Book a start time
+        </Link>
+      </div>
+    )
+  }
+
+  if (booking.status === 'refunded') {
+    const items = cartItems(catalog, { ...cart, packageId: booking.packageId, singleIds: booking.singles.map((item) => item.id), vehicle: booking.vehicle })
+    const nearest = listUpcoming(items.length ? items : bookingRuntime(catalog, booking), booking.vehicle, {
+      now: Date.now(),
+      settings: scheduling,
+      rigs,
+      bookings,
+      ignoreBookingIds: bookings
+        .filter((item) => item.sessionId === sessionId && (item.status === 'hold' || item.status === 'payment_pending'))
+        .map((item) => item.id),
+    }, 3)
+    return (
+      <div className="wrap page-pad narrow">
+        <p className="kicker">Demo: simulated</p>
+        <h1>Automatic full refund issued.</h1>
+        <p>That approval landed after the time was taken. The menu price is refunded in full, and the nearest open times are below.</p>
+        <ul className="link-list">
+          {nearest.map((option) => (
+            <li key={option.id}>
+              <Link to="/book">{formatSlot(option.id)}</Link>
+            </li>
+          ))}
+        </ul>
+        {!nearest.length && <p className="fine">No other start times are open in the booking window.</p>}
+        <Link className="btn btn-gold" to="/book">
+          Choose another time
         </Link>
       </div>
     )
@@ -24,9 +60,8 @@ export function Confirmation() {
 
   const pack = catalog.packages.find((item) => item.id === booking.packageId)
   const unlocked = pack && ['gold', 'platinum', 'diamond'].includes(pack.tier ?? '')
-  const google = catalog.socials.find((item) => item.id === 'gbp')?.href
-  const yelp = catalog.socials.find((item) => item.id === 'yelp')?.href
-  const returned = Boolean(booking.keysReturnedAt)
+  const sent = Boolean(booking.reviewSentAt)
+  const scheduled = booking.reviewScheduledAt ? formatClockTime(booking.reviewScheduledAt) : ''
 
   return (
     <div className="wrap page-pad narrow">
@@ -53,6 +88,7 @@ export function Confirmation() {
           <span className="money">{formatMoney(booking.total)}</span>
         </li>
       </ul>
+      <p className="fine">Demo: simulated payment. Nothing was charged.</p>
       <p>
         {booking.name} · {vehicleLabel(booking.vehicle)}
         {booking.vehicleNote ? ` · ${booking.vehicleNote}` : ''}
@@ -75,39 +111,32 @@ export function Confirmation() {
           </Link>
         </aside>
       )}
-      <section className="review-block">
-        <h2>After the keys are back</h2>
-        <p className="fine">
-          The review note goes out within 30 minutes of the handoff. It is not incentivized. This button stands in for
-          that moment.
-        </p>
-        {!returned ? (
-          <button type="button" className="btn btn-line" onClick={() => markKeysReturned(booking.id)}>
-            Keys returned
-          </button>
-        ) : (
+      {booking.finishedAt && (
+        <section className="review-block">
+          <h2>After the keys are back</h2>
+          <p className="fine">
+            {sent
+              ? 'Review request sent. Demo: simulated.'
+              : `Review request scheduled for ${scheduled} (SMS + email). Demo: simulated.`}
+          </p>
           <article className="letter">
             <p className="kicker">Review request</p>
-            <p>Subject: How did the car look?</p>
-            <p>
-              The keys are back. If you have a minute, a public review helps other owners on the corridor. There is no
-              discount and no gift for reviewing.
-            </p>
-            <div className="hero-actions">
-              {google && (
-                <a className="btn btn-ghost" href={google} target="_blank" rel="noreferrer">
-                  Google
-                </a>
-              )}
-              {yelp && (
-                <a className="btn btn-ghost" href={yelp} target="_blank" rel="noreferrer">
-                  Yelp
-                </a>
-              )}
-            </div>
+            <p>{catalog.settings.reviewMessage}</p>
+            <a className="btn btn-ghost" href={catalog.settings.googleReviewUrl} target="_blank" rel="noreferrer">
+              Google review
+            </a>
           </article>
-        )}
-      </section>
+        </section>
+      )}
     </div>
   )
+}
+
+function bookingRuntime(
+  catalog: { packages: { id: string; runtimeMinutes: { coupe: number; mid: number; full: number } }[]; singles: { id: string; runtimeMinutes: { coupe: number; mid: number; full: number } }[] },
+  booking: { packageId: string | null; singles: { id: string }[] },
+) {
+  const all = [...catalog.packages, ...catalog.singles]
+  const ids = [booking.packageId, ...booking.singles.map((item) => item.id)].filter((item): item is string => Boolean(item))
+  return all.filter((item) => ids.includes(item.id))
 }

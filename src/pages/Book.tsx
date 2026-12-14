@@ -1,42 +1,61 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { FourPay } from '../components/FourPay'
 import { usePage } from '../components/Meta'
 import { DiamondNudge } from '../components/Nudge'
 import { SlotGrid } from '../components/SlotGrid'
-import { formatMoney } from '../lib/format'
-import { formatSlot } from '../lib/slots'
+import { formatClockTime, formatHm, formatMoney } from '../lib/format'
+import { cartItems, isLive } from '../lib/pricing'
+import { atClock, visitMinutes } from '../lib/scheduling'
+import { formatSlot, splitSlot } from '../lib/slots'
 import { useStore } from '../state/store'
 import { VEHICLES } from '../types'
-import { HoldClock } from './HoldClock'
 
 export function Book() {
   const {
     catalog,
     cart,
     quote,
-    holds,
-    sessionId,
+    scheduling,
     setVehicle,
     togglePackage,
     toggleSingle,
     setCouponCode,
     setReferralCode,
-    holdSlot,
+    selectSlot,
+    setCitySlug,
+    setUtmSource,
+    takeSlot,
   } = useStore()
+  const [params] = useSearchParams()
   const [error, setError] = useState('')
-  usePage('Book a window', 'Choose a vehicle, a service, and an 8:00 AM, 1:00 PM, or 5:00 PM window.')
+  usePage('Book a start time', 'Choose a vehicle, a service, and an open start time.')
 
-  const ownHold = holds.find((hold) => hold.slotId === cart.slotId && hold.sessionId === sessionId)
-  const ready = quote.count > 0 && Boolean(ownHold)
+  useEffect(() => {
+    const city = params.get('city')
+    const utm = params.get('utm_source')
+    if (city && city !== cart.citySlug) setCitySlug(city)
+    if (utm && utm !== cart.utmSource) setUtmSource(utm)
+    if (params.get('expired')) setError('Your hold expired. That time was released. Choose another start time.')
+    if (params.get('taken')) setError('That time was taken. Choose another start time.')
+  }, [params, cart.citySlug, cart.utmSource, setCitySlug, setUtmSource])
+
+  const items = cartItems(catalog, cart)
+  const visit = items.length ? visitMinutes(items, cart.vehicle, scheduling) : 0
+  const selected = cart.slotId ? splitSlot(cart.slotId) : null
+  const finish = selected?.date && selected.time ? atClock(selected.date, selected.time) + visit * 60_000 : 0
+  const ready = quote.count > 0 && Boolean(cart.slotId)
+  const packages = catalog.packages.filter(isLive)
+  const singles = catalog.singles.filter(isLive)
 
   return (
     <div className="wrap page-pad book-page">
       <div className="section-head">
         <p className="kicker">Booking</p>
-        <h1>Vehicle, menu, and a window.</h1>
+        <h1>Vehicle, menu, and a start time.</h1>
         <p>
-          Windows are 8:00 AM, 1:00 PM, and 5:00 PM. A travel buffer holds the next window after each job. A checkout
-          hold lasts 10 minutes.
+          Start times run every {scheduling.startTimeStepMinutes} minutes. Setup is included in the finish time, and a
+          travel buffer keeps the next job from overlapping.
         </p>
       </div>
       <div className="book-layout">
@@ -55,7 +74,7 @@ export function Book() {
             ))}
           </div>
           <div className="pick-list">
-            {catalog.packages.map((item) => (
+            {packages.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -66,7 +85,7 @@ export function Book() {
                 <span className="money">{formatMoney(item.prices[cart.vehicle])}</span>
               </button>
             ))}
-            {catalog.singles.map((item) => (
+            {singles.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -100,6 +119,13 @@ export function Book() {
             </label>
           </div>
           {quote.couponMessage && <p className="caution">{quote.couponMessage}</p>}
+          {visit > 0 && (
+            <p className="nums">
+              Estimated duration: {formatHm(visit)}
+              {finish > 0 ? ` · finishes ~${formatClockTime(finish)}` : ''}
+            </p>
+          )}
+          <p className="fine">Long visits only list start times that finish by {scheduling.latestFinishTime}.</p>
           <ul className="reviews compact">
             {catalog.reviews.slice(0, 2).map((review) => (
               <li key={review.name}>
@@ -110,25 +136,28 @@ export function Book() {
               </li>
             ))}
           </ul>
-          <div className="legend">
-            <span>Open</span>
-            <span>Booked</span>
-            <span>Buffer</span>
-            <span>Held</span>
-            <span>Cutoff</span>
-          </div>
-          {quote.blocksEvening && (
-            <p className="caution">Paint correction cannot start at 5:00 PM. That window stays closed for this visit.</p>
-          )}
           {error && <p className="caution">{error}</p>}
           <SlotGrid
             selectedId={cart.slotId}
-            blocksEvening={quote.blocksEvening}
-            onPick={(slotId) => {
-              const message = holdSlot(slotId)
-              setError(message ?? '')
+            items={items}
+            vehicle={cart.vehicle}
+            onPick={(slotId, rigId) => {
+              selectSlot(slotId, rigId)
+              setError('')
             }}
           />
+          {cart.slotId && (
+            <p>
+              <button
+                type="button"
+                className="text-btn"
+                onClick={() => setError(takeSlot(cart.slotId || ''))}
+              >
+                Simulate another customer booking this time
+              </button>
+              <span className="fine"> Demo: simulated</span>
+            </p>
+          )}
         </div>
         <aside className="totalizer">
           <div className="desk-only">
@@ -149,19 +178,16 @@ export function Book() {
             <span>{quote.count} selected</span>
             <strong className="money">{formatMoney(quote.total)}</strong>
           </p>
-          {ownHold && cart.slotId && (
-            <p className="fine">
-              {formatSlot(cart.slotId)} · <HoldClock expiresAt={ownHold.expiresAt} />
-            </p>
-          )}
-          <p className="fine">No card fee. 100% due at checkout.</p>
+          <FourPay total={quote.total} />
+          {cart.slotId && <p className="fine">{formatSlot(cart.slotId)}</p>}
+          <p className="fine">No card fee. You pay the menu price.</p>
           {ready ? (
             <Link className="btn btn-gold" to="/checkout">
               Continue
             </Link>
           ) : (
             <button type="button" className="btn btn-gold" disabled>
-              {quote.count === 0 ? 'Add a service' : 'Choose a window'}
+              {quote.count === 0 ? 'Add a service' : 'Choose a start time'}
             </button>
           )}
         </aside>

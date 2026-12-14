@@ -1,17 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { formatCountdown } from '../lib/format'
 
-export function HoldClock({ expiresAt }: { expiresAt: number }) {
+export function HoldClock({ expiresAt, onExpire }: { expiresAt: number; onExpire?: () => void }) {
   const [now, setNow] = useState(() => Date.now())
+  const fired = useRef(false)
+
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    fired.current = false
+    const timer = window.setInterval(() => setNow(Date.now()), 250)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [expiresAt])
+
   const left = Math.max(0, expiresAt - now)
-  const minutes = Math.floor(left / 60000)
-  const seconds = Math.floor((left % 60000) / 1000)
-  return (
-    <span className="money">
-      Hold {minutes}:{String(seconds).padStart(2, '0')}
-    </span>
-  )
+
+  useEffect(() => {
+    if (left > 0 || fired.current) return
+    fired.current = true
+    onExpire?.()
+  }, [left, onExpire])
+
+  return <span className="nums">Your time is held for {formatCountdown(left)}</span>
 }

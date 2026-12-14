@@ -1,0 +1,30 @@
+export const SERVICE_SLUGS = [
+  'silver',
+  'gold',
+  'platinum',
+  'diamond',
+  'outside-detail',
+  'inside-detail',
+  'engine-bay',
+  'pet-hair-removal',
+  'gloss-enhancement',
+  'paint-correction',
+] as const
+
+export const CITY_SLUGS = [
+  'pacific-palisades',
+  'brentwood',
+  'westwood',
+  'century-city',
+  'beverly-hills',
+  'west-la',
+  'santa-monica',
+  'culver-city',
+  'playa-vista',
+  'venice',
+  'marina-del-rey',
+  'playa-del-rey',
+  'el-segundo',
+  'manhattan-beach',
+  'hermosa-beach',
+] as const

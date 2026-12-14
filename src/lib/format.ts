@@ -16,6 +16,31 @@ export function formatDuration(min: number): string {
   return `${mins} min`
 }
 
+export function formatHm(min: number): string {
+  const hours = Math.floor(min / 60)
+  const mins = min % 60
+  if (hours && mins) return `${hours}h ${mins}m`
+  if (hours) return `${hours}h`
+  return `${mins}m`
+}
+
+export function formatClockTime(value: number | Date | string): string {
+  const date = value instanceof Date ? value : new Date(value)
+  return new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(date)
+}
+
+export function formatCountdown(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000))
+  const minutes = Math.floor(total / 60)
+  const seconds = total % 60
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+}
+
+/** One installment: menu total / 4, rounded to the cent. The charge stays the menu total. */
+export function fourPay(total: number): number {
+  return Math.round((total / 4) * 100) / 100
+}
+
 export function installmentAmounts(total: number, count = 4): number[] {
   const cents = Math.round(total * 100)
   const base = Math.floor(cents / count)
@@ -47,6 +72,10 @@ export function vehicleLabel(id: string): string {
 export function payLabel(id: string): string {
   if (id === 'apple') return 'Apple Pay'
   if (id === 'google') return 'Google Pay'
-  if (id === 'installments') return '4 installments'
+  if (id === 'affirm') return 'Affirm'
+  if (id === 'afterpay') return 'Afterpay'
+  if (id === 'klarna') return 'Klarna'
+  if (id === 'zip') return 'Zip'
+  if (id === 'installments') return 'Affirm'
   return 'Card'
 }

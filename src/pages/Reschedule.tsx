@@ -2,18 +2,19 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { usePage } from '../components/Meta'
 import { SlotGrid } from '../components/SlotGrid'
+import { allItems } from '../lib/pricing'
 import { formatSlot } from '../lib/slots'
 import { useStore } from '../state/store'
 import { HoldClock } from './HoldClock'
 
 export function Reschedule() {
   const { id } = useParams()
-  const { bookings, holds, sessionId, holdSlot, reschedule } = useStore()
-  const booking = bookings.find((item) => item.id === id && !item.internal)
+  const { bookings, sessionId, holdForMove, reschedule, catalog } = useStore()
+  const booking = bookings.find((item) => item.id === id && item.status === 'confirmed')
   const [picked, setPicked] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
-  usePage('Reschedule', 'Move your window. Free until 12 hours before the start.')
+  usePage('Reschedule', 'Move your start time. Free until 12 hours before the start.')
 
   if (!booking) {
     return (
@@ -26,35 +27,47 @@ export function Reschedule() {
     )
   }
 
-  const hold = holds.find((item) => item.slotId === picked && item.sessionId === sessionId)
+  const items = [
+    ...(booking.packageId ? [allItems(catalog).find((item) => item.id === booking.packageId)] : []),
+    ...booking.singles.map((single) => allItems(catalog).find((item) => item.id === single.id)),
+  ].filter((item): item is NonNullable<typeof item> => Boolean(item))
+  const hold = bookings.find(
+    (item) =>
+      item.sessionId === sessionId &&
+      item.slotId === picked &&
+      item.status === 'hold' &&
+      (item.expiresAt ?? 0) > Date.now(),
+  )
 
   return (
     <div className="wrap page-pad">
       <p className="kicker">Reschedule</p>
       <h1>Move {formatSlot(booking.slotId)}.</h1>
-      <p className="fine">Free until 12 hours before the window. Inside 12 hours, call or text.</p>
+      <p className="fine">Free until 12 hours before the start. Inside 12 hours, call or text.</p>
       {error && <p className="caution">{error}</p>}
       {done ? (
         <p className="nudge">
-          Moved to {picked ? formatSlot(picked) : 'the new window'}.{' '}
+          Moved to {picked ? formatSlot(picked) : 'the new time'}.{' '}
           <Link to={`/confirmation/${booking.id}`}>Back to the confirmation</Link>
         </p>
       ) : (
         <>
           <SlotGrid
             selectedId={picked}
-            blocksEvening={booking.blocksEvening}
+            items={items}
+            vehicle={booking.vehicle}
             ignoreBookingId={booking.id}
             onPick={(slotId) => {
-              const message = holdSlot(slotId, {
-                ignoreBookingId: booking.id,
-                blocksEvening: booking.blocksEvening,
-              })
+              const message = holdForMove(booking.id, slotId)
               setError(message ?? '')
               if (!message) setPicked(slotId)
             }}
           />
-          {hold && <p className="fine"><HoldClock expiresAt={hold.expiresAt} /></p>}
+          {hold?.expiresAt && (
+            <p className="fine">
+              <HoldClock expiresAt={hold.expiresAt} />
+            </p>
+          )}
           <button
             type="button"
             className="btn btn-gold"
@@ -66,7 +79,7 @@ export function Reschedule() {
               if (!message) setDone(true)
             }}
           >
-            Save the new window
+            Save the new time
           </button>
         </>
       )}

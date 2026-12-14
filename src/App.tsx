@@ -8,6 +8,7 @@ import { Confirmation } from './pages/Confirmation'
 import { Home } from './pages/Home'
 import { Reschedule } from './pages/Reschedule'
 import { ServicePage } from './pages/ServicePage'
+import { SitemapPage } from './pages/SitemapPage'
 import { Studio } from './pages/Studio'
 import { StoreProvider } from './state/store'
 
@@ -37,6 +38,7 @@ export default function App() {
             <Route path="areas/:slug" element={<AreaPage />} />
             <Route path="services/:slug" element={<ServicePage />} />
             <Route path="studio" element={<Studio />} />
+            <Route path="sitemap" element={<SitemapPage />} />
             <Route path="*" element={<Missing />} />
           </Route>
         </Routes>
